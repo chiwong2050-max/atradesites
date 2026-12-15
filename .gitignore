@@ -1,0 +1,34 @@
+# Local PHP toolchain downloaded for tests
+.tools/
+
+# Test scratch directory
+apd-sites/tests/tmp/
+
+# Template images live on the server only (about 150 MB). The bot never
+# deletes or overwrites them when it deploys from this repo.
+apd-sites/templates/**/*.webp
+apd-sites/templates/**/*.png
+apd-sites/templates/**/*.jpg
+apd-sites/templates/**/*.jpeg
+# ...except the four template thumbnails that the tests check for
+!apd-sites/templates/cleaning-a/images/professional_cleaning_team_in_56f5dc525794a6e89cfe6147e807d6.webp
+!apd-sites/templates/cleaning-b/images/modern_bright_living_room_with_1d156f1373323da6a50ecf08898e2.webp
+!apd-sites/templates/electrical-a/images/professional_electrician_in_sa_72aa777c4d77aed4207be4340f5c8.webp
+!apd-sites/templates/plumbing-a/images/plumber_fixing_pipe_hero.webp
+
+# Never commit secrets, config with passwords, or database dumps
+.env
+.env.*
+!.env.example
+wp-config.php
+*.sql.gz
+*.sql.zip
+node_modules/
+
+# Editor share artifact
+.trae-html-share-packages/
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,110 @@
+<?php
+/**
+ * Plugin Name: APD Sites
+ * Description: Shared mini-website builder. Uses zz-apd-core.php when present, or a per-site adapter from apd-sites-config.php.
+ * Version: 1.1.0
+ * Requires at least: 6.0
+ * Requires PHP: 8.3
+ * License: GPL-2.0-or-later
+ */
+
+/*
+ * Switches. All off by default.
+ *
+ * APD_SITES_ON=false        hides every entry point and returns 404 for the routes.
+ *                           Admins can still use the routes for testing.
+ * APD_SITES_BILLING=false   shows no price, no payment step and no payment keys.
+ * APD_SITES_INDEXING=false  marks every /site/ page noindex,follow and keeps it
+ *                           out of sitemaps. robots.txt is never touched.
+ * APD_SITES_SEO_ON=false    holds back indexing of SEO tags, hreflang and
+ *                           FAQ/language URLs. Tags are still rendered for
+ *                           admin testing. Do not turn this on before 2 Dec.
+ * APD_DESIGNS_PUBLIC_INDEX=false  keeps /website-designs/ pages noindex and
+ *                           out of sitemaps. Flip on 2 Dec with the go-live
+ *                           script; do not turn this on before then.
+ * APD_SITES_CUSTOM_DOMAIN=false  keeps automatic domain hook-up off. Plans
+ *                           pages still describe "Connect your own domain"
+ *                           as a request we set up by hand. Do not turn
+ *                           this on before the hook-up process is ready.
+ */
+if (!defined('APD_SITES_ON')) {
+    define('APD_SITES_ON', false);
+}
+if (!defined('APD_SITES_BILLING')) {
+    define('APD_SITES_BILLING', false);
+}
+if (!defined('APD_SITES_INDEXING')) {
+    define('APD_SITES_INDEXING', false);
+}
+if (!defined('APD_SITES_SEO_ON')) {
+    define('APD_SITES_SEO_ON', false);
+}
+if (!defined('APD_DESIGNS_PUBLIC_INDEX')) {
+    define('APD_DESIGNS_PUBLIC_INDEX', false);
+}
+if (!defined('APD_SITES_CUSTOM_DOMAIN')) {
+    define('APD_SITES_CUSTOM_DOMAIN', false);
+}
+
+/*
+ * Optional per-site config (mu-plugins/apd-sites-config.php) plus adapters so
+ * the same engine can run on a host that does not load zz-apd-core.php.
+ * On aussieplatform.app the core helpers already exist and the adapters stay
+ * idle. If no listing getter is available after that, we bail out quietly.
+ */
+$apd_sites_dir = __DIR__ . '/apd-sites';
+if (is_file($apd_sites_dir . '/src/host-config.php')) {
+    require_once $apd_sites_dir . '/src/host-config.php';
+}
+if (is_file($apd_sites_dir . '/src/compat.php')) {
+    require_once $apd_sites_dir . '/src/compat.php';
+}
+
+if (!function_exists('apd_get')) {
+    return;
+}
+
+$apd_sites_includes = array(
+    '/src/trade-families.php',
+    '/src/sanitise.php',
+    '/src/i18n.php',
+    '/src/validate.php',
+    '/src/writer.php',
+    '/src/affiliates.php',
+    '/src/faq.php',
+    '/src/seo.php',
+    '/src/translate.php',
+    '/src/render.php',
+    '/src/thumbs.php',
+    '/src/wizard-guide.php',
+    '/src/routing.php',
+    '/src/designs.php',
+    '/src/pricing.php',
+    '/src/featured.php',
+    '/src/domain.php',
+    '/src/trial.php',
+    '/src/clicksites.php',
+    '/src/importer.php',
+    '/wp/table.php',
+    '/wp/uploads.php',
+    '/wp/assets.php',
+    '/wp/routes.php',
+    '/wp/designs-pages.php',
+    '/wp/pricing-page.php',
+    '/wp/featured-dir.php',
+    '/wp/admin.php',
+    '/wp/biz-link.php',
+);
+
+foreach ($apd_sites_includes as $apd_sites_include) {
+    $apd_sites_path = $apd_sites_dir . $apd_sites_include;
+    if (is_file($apd_sites_path)) {
+        require_once $apd_sites_path;
+    }
+}
+unset($apd_sites_include, $apd_sites_path);
+
+if (function_exists('add_action')) {
+    add_action('init', 'apd_sites_maybe_install');
+    add_action('admin_init', 'apd_sites_maybe_install');
+}

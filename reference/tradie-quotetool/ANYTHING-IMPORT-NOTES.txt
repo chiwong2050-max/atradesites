@@ -1,0 +1,7 @@
+IMPORT NOTES (10 Dec 2026)
+Exported from Anything.com. Reference code only; read before porting.
+Build check: FAILS (46 errors, most broken)
+Contains: 26 pages, 28 API routes: tradie setup, rate items, quote builder, customer link and print view, job requests, quick estimate, embed.
+Recommendation: MERGE into atradesites.com (Prompt 15) and into the aussieplatform.app plugin (Prompt 16, WordPress plugin guide already written).
+Secret files were removed from this copy. Originals are in /root/backups/anything/all25-20261210/ (root only).
+See /workspace/trae-prompts/anything-merge-20261210/SUMMARY.txt on the main box.
