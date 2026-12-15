@@ -26,6 +26,11 @@
  *                           pages still describe "Connect your own domain"
  *                           as a request we set up by hand. Do not turn
  *                           this on before the hook-up process is ready.
+ * ATS_QUOTETOOL_ON=false    keeps the tradie quote and job-request tool
+ *                           (shortcode, block, REST routes, tables, settings)
+ *                           completely off. While it is off the module
+ *                           registers nothing at all — no hooks, no routes,
+ *                           no tables and no screens.
  */
 if (!defined('APD_SITES_ON')) {
     define('APD_SITES_ON', false);
@@ -44,6 +49,9 @@ if (!defined('APD_DESIGNS_PUBLIC_INDEX')) {
 }
 if (!defined('APD_SITES_CUSTOM_DOMAIN')) {
     define('APD_SITES_CUSTOM_DOMAIN', false);
+}
+if (!defined('ATS_QUOTETOOL_ON')) {
+    define('ATS_QUOTETOOL_ON', false);
 }
 
 /*
@@ -85,6 +93,8 @@ $apd_sites_includes = array(
     '/src/trial.php',
     '/src/clicksites.php',
     '/src/importer.php',
+    '/src/quotetool-pricing.php',
+    '/src/quotetool-validate.php',
     '/wp/table.php',
     '/wp/uploads.php',
     '/wp/assets.php',
@@ -94,6 +104,10 @@ $apd_sites_includes = array(
     '/wp/featured-dir.php',
     '/wp/admin.php',
     '/wp/biz-link.php',
+    '/wp/quotetool.php',
+    '/wp/quotetool-rest.php',
+    '/wp/quotetool-pages.php',
+    '/wp/quotetool-embed.php',
 );
 
 foreach ($apd_sites_includes as $apd_sites_include) {
