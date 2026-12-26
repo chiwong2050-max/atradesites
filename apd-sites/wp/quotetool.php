@@ -151,12 +151,13 @@ if (!function_exists('apd_tqt_table_names')) {
             $prefix = $GLOBALS['wpdb']->prefix . 'tqt_';
         }
         return array(
-            'tradies'      => $prefix . 'tradies',
-            'rate_items'   => $prefix . 'rate_items',
-            'quotes'       => $prefix . 'quotes',
-            'job_requests' => $prefix . 'job_requests',
-            'feedback'     => $prefix . 'feedback',
-            'audit_log'    => $prefix . 'audit_log',
+            'tradies'              => $prefix . 'tradies',
+            'rate_items'           => $prefix . 'rate_items',
+            'quotes'               => $prefix . 'quotes',
+            'job_requests'         => $prefix . 'job_requests',
+            'feedback'             => $prefix . 'feedback',
+            'audit_log'            => $prefix . 'audit_log',
+            'job_bookings'         => $prefix . 'job_bookings',
         );
     }
 }
@@ -196,6 +197,7 @@ if (!function_exists('apd_tqt_schema_sql')) {
                 terms_note TEXT NULL,
                 page_slug VARCHAR(191) NULL,
                 listing_url TEXT NULL,
+                plan VARCHAR(20) NOT NULL DEFAULT 'free',
                 created_at DATETIME NOT NULL,
                 updated_at DATETIME NOT NULL,
                 PRIMARY KEY  (id),
@@ -272,6 +274,24 @@ if (!function_exists('apd_tqt_schema_sql')) {
                 PRIMARY KEY  (id),
                 KEY status (status)
             ) {$charset};",
+            "CREATE TABLE {$p}tqt_job_bookings (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                tradie_id BIGINT UNSIGNED NOT NULL,
+                customer_name VARCHAR(120) NOT NULL,
+                customer_email VARCHAR(200) NULL,
+                customer_phone VARCHAR(30) NULL,
+                job_date DATE NOT NULL,
+                start_time TIME NOT NULL DEFAULT '09:00:00',
+                duration_minutes INT UNSIGNED NOT NULL DEFAULT 60,
+                suburb VARCHAR(80) NULL,
+                postcode VARCHAR(10) NULL,
+                trade VARCHAR(40) NULL,
+                description TEXT NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'quoted',
+                created_at DATETIME NOT NULL,
+                PRIMARY KEY  (id),
+                KEY tradie_status (tradie_id, status)
+            ) {$charset};",
             "CREATE TABLE {$p}tqt_audit_log (
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
                 actor BIGINT UNSIGNED NULL,
@@ -311,6 +331,93 @@ if (!function_exists('apd_tqt_install')) {
     }
 }
 
+if (!function_exists('apd_tqt_ensure_plan_column')) {
+    /**
+     * Ensure the plan column exists on the tradies table (for existing installs).
+     */
+    function apd_tqt_ensure_plan_column(): void
+    {
+        if (!function_exists('dbDelta')) {
+            return;
+        }
+        if (!isset($GLOBALS['wpdb'])) {
+            return;
+        }
+        $db = $GLOBALS['wpdb'];
+        $prefix = $db->prefix . 'tqt_';
+        $cols = $db->get_col("DESC {$prefix}tradies", 0);
+        $has_plan = false;
+        foreach ($cols as $col) {
+            if (strcasecmp($col, 'plan') === 0) {
+                $has_plan = true;
+                break;
+            }
+        }
+        if (!$has_plan) {
+            // Add the plan column with a default 'free'
+            $db->query("ALTER TABLE {$prefix}tradies ADD COLUMN plan VARCHAR(20) NOT NULL DEFAULT 'free' AFTER updated_at");
+            apd_tqt_audit('add_plan_column', 'tradie_table', 'plan column added');
+        }
+    }
+}
+
+if (!function_exists('apd_tqt_get_monthly_count')) {
+    /**
+     * Get the number of quotes and job bookings for a tradie in the current
+     * calendar month. Queries the database directly for accuracy.
+     *
+     * @return int
+     */
+    function apd_tqt_get_monthly_count(int $tradie_id): int
+    {
+        $db = apd_tqt_db();
+        if (!$db) {
+            return 0;
+        }
+        $t = apd_tqt_table_names();
+        // Count non-archived quotes created this calendar month.
+        $first_of_month = date('Y-m-01 00:00:00');
+        $last_of_month  = date('Y-m-t 23:59:59');
+        $qcount = (int) $db->get_var($db->prepare(
+            "SELECT COUNT(*) FROM {$t['quotes']} WHERE tradie_id = %d AND archived = 0 AND created_at BETWEEN %s AND %s",
+            $tradie_id, $first_of_month, $last_of_month
+        ));
+        // Count job bookings created this calendar month.
+        $bcount = (int) $db->get_var($db->prepare(
+            "SELECT COUNT(*) FROM {$t['job_bookings']} WHERE tradie_id = %d AND created_at BETWEEN %s AND %s",
+            $tradie_id, $first_of_month, $last_of_month
+        ));
+        return $qcount + $bcount;
+    }
+}
+
+if (!function_exists('apd_tqt_check_quota')) {
+    /**
+     * Check whether a tradie can still create quotes/bookings under their
+     * plan limits. Returns array with 'ok' and optional 'message'.
+     *
+     * @return array{ok:bool, string $message?, int $remaining?}
+     */
+    function apd_tqt_check_quota(int $tradie_id): array
+    {
+        $plan = apd_tqt_tradie_by_id($tradie_id)['plan'] ?? 'free';
+        if ($plan === 'pro') {
+            return array('ok' => true, 'message' => null, 'remaining' => -1);
+        }
+        $used = apd_tqt_get_monthly_count($tradie_id);
+        $limit = 5;
+        $remaining = max(0, $limit - $used);
+        $ok = $remaining > 0;
+        $message = null;
+        if (!$ok) {
+            $message = 'You have reached your free monthly limit of 5 quotes/bookings. ' .
+                '<a class="btn small" href="' . admin_url('options-general.php?page=apd-quotetool') . '">Upgrade to Pro</a> ' .
+                'for unlimited quotes and bookings.';
+        }
+        return array('ok' => $ok, 'message' => $message, 'remaining' => $remaining);
+    }
+}
+
 if (!function_exists('apd_tqt_maybe_install')) {
     /**
      * Run the installer only when the module is on and the version moved on.
@@ -326,6 +433,7 @@ if (!function_exists('apd_tqt_maybe_install')) {
         if (get_option('apd_tqt_db_version') !== apd_tqt_version()) {
             apd_tqt_install();
         }
+        apd_tqt_ensure_plan_column();
     }
 }
 

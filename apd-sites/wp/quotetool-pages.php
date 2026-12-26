@@ -188,4 +188,68 @@ if (!function_exists('apd_tqt_render_quote_page')) {
 if (function_exists('add_action') && function_exists('apd_tqt_enabled') && apd_tqt_enabled()) {
     // Priority 3: after the privacy handler (2), before the core router (5).
     add_action('template_redirect', 'apd_tqt_render_quote_page', 3);
+    // Priority 4: jobs list and booking.
+    add_action('template_redirect', 'apd_tqt_render_job_list_page', 4);
+}
+
+/**
+ * Serve the upcoming jobs list page.
+ */
+if (!function_exists('apd_tqt_render_job_list_page')) {
+    function apd_tqt_render_job_list_page(): void
+    {
+        static $running = false;
+        if ($running) {
+            return;
+        }
+        $running = true;
+
+        if (!function_exists('apd_tqt_enabled')) {
+            return;
+        }
+        if (!apd_tqt_enabled()) {
+            return;
+        }
+
+        // Check if the request URI matches /jobs/ pattern.
+        $uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
+        if (!preg_match('#^/jobs(?:/|$)#i', $uri)) {
+            return;
+        }
+
+        // Get the current tradie.
+        $tradie = apd_tqt_tradie_by_user((int) get_current_user_id());
+        if (!$tradie) {
+            return;
+        }
+
+        // Handle .ics download request.
+        if (isset($_GET['job_id']) && is_numeric($_GET['job_id'])) {
+            $job_id = (int) $_GET['job_id'];
+            // Load the ics generate file.
+            ob_start();
+            require_once dirname(__FILE__) . '/ics-generate.php';
+            $ics_content = ob_get_clean();
+            if ($ics_content) {
+                status_header(200);
+                header('Content-Type: text/calendar; charset=UTF-8');
+                header('Content-Disposition: attachment; filename="job-' . $job_id . '.ics"');
+                header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+                echo $ics_content;
+            }
+            exit;
+        }
+
+        // Load the body content.
+        ob_start();
+        require_once dirname(__FILE__) . '/job-list.php';
+        $body = ob_get_clean();
+
+        // Wrap with apd_layout.
+        $title = 'Upcoming Jobs — ' . esc_html((string) ($tradie['business_name'] ?? 'My Business'));
+        $crumbs = array(
+            array('label' => 'A Trade Sites', 'url' => '/'),
+        );
+        apd_layout($title, $body, '/', 'Your upcoming jobs', false);
+    }
 }

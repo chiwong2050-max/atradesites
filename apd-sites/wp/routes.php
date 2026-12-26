@@ -1178,8 +1178,13 @@ if (!function_exists('apd_sites_render_live')) {
             $switcher = apd_sites_lang_switcher_html(apd_sites_switcher_urls($slug, $page, true), $lang, $page, $label);
         }
 
-        $footer = '<footer class="apd-site-footer">' . $banner
+        $qt_link = '';
+if (defined('ATS_QUOTETOOL_ON') && ATS_QUOTETOOL_ON) {
+    $qt_link = '<a class="qb-link" href="' . esc_url(home_url('/jobs/')) . '" style="margin-left:1rem;font-weight:700;">Quotes & Job Bookings</a>';
+}
+$footer = '<footer class="apd-site-footer">' . $banner
             . $switcher
+            . $qt_link
             . '<a href="' . esc_url(home_url('/')) . '">' . esc_html(apd_sites_t($credit)) . '</a></footer>';
 
         $render    = apd_sites_render_data($meta, $data, (int) $listing->id);

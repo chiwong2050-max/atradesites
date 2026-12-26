@@ -58,6 +58,7 @@ if (!function_exists('apd_tqt_rest_map')) {
             array('route' => '/job-requests', 'methods' => 'GET', 'callback' => 'apd_tqt_rest_job_requests_list', 'permission' => 'apd_tqt_perm_logged_in', 'args' => array()),
             array('route' => '/job-requests/' . $id, 'methods' => 'PATCH', 'callback' => 'apd_tqt_rest_job_request_update', 'permission' => 'apd_tqt_perm_logged_in', 'args' => array()),
             array('route' => '/job-requests/export', 'methods' => 'GET', 'callback' => 'apd_tqt_rest_job_requests_export', 'permission' => 'apd_tqt_perm_logged_in', 'args' => array()),
+            array('route' => '/job', 'methods' => 'POST', 'callback' => 'apd_tqt_rest_job_booking_create', 'permission' => 'apd_tqt_perm_logged_in', 'args' => array()),
             array('route' => '/stats', 'methods' => 'GET', 'callback' => 'apd_tqt_rest_stats', 'permission' => 'apd_tqt_perm_logged_in', 'args' => array()),
             array('route' => '/feedback', 'methods' => 'POST', 'callback' => 'apd_tqt_rest_feedback_create', 'permission' => 'apd_tqt_perm_public', 'args' => array()),
 
@@ -319,6 +320,7 @@ if (!function_exists('apd_tqt_rest_me_save')) {
             'gst_registered'           => empty($in['gst_registered']) ? 0 : 1,
             'gst_percent'              => max(0, apd_tqt_clean_num($in['gst_percent'] ?? $settings['tqt_default_gst_percent'], 0)),
             'terms_note'               => apd_tqt_clean_str($in['terms_note'] ?? $settings['tqt_default_terms_note'], 1000),
+            'plan'                     => $in['plan'] ?? 'free',
             'updated_at'               => $now,
         );
 
@@ -488,6 +490,12 @@ if (!function_exists('apd_tqt_rest_quote_create')) {
         $in = (array) $request->get_json_params();
         $t = apd_tqt_table_names();
         $now = current_time('mysql');
+
+        // Check quota for free plan tradies.
+        $quota = apd_tqt_check_quota((int) $tradie['id']);
+        if (!$quota['ok']) {
+            return apd_tqt_rest_ok(array('error' => $quota['message']), 403);
+        }
 
         $lines = isset($in['line_items']) && is_array($in['line_items']) ? $in['line_items'] : array();
         $settings = apd_tqt_settings();
@@ -886,6 +894,73 @@ if (!function_exists('apd_tqt_csv_cell')) {
         $s = str_replace('"', '""', (string) $value);
         return '"' . $s . '"';
     }
+}
+
+function apd_tqt_rest_job_booking_create($request)
+{
+    $db = apd_tqt_db();
+    $tradie = apd_tqt_tradie_by_user((int) get_current_user_id());
+    if (!$db || !$tradie) {
+        return apd_tqt_rest_ok(array('error' => 'no_tradie'), 400);
+    }
+    // Check quota for free plan tradies.
+    $quota = apd_tqt_check_quota((int) $tradie['id']);
+    if (!$quota['ok']) {
+        return apd_tqt_rest_ok(array('error' => $quota['message']), 403);
+    }
+    $in = (array) $request->get_json_params();
+    $t = apd_tqt_table_names();
+    $now = current_time('mysql');
+
+    $name   = apd_tqt_clean_str($in['name'] ?? '', 120);
+    $email  = apd_tqt_clean_str($in['email'] ?? '', 200);
+    if (!$name || !apd_tqt_is_email($email)) {
+        return apd_tqt_rest_ok(array('error' => 'missing_fields'), 400);
+    }
+    $suburb  = apd_tqt_clean_str($in['suburb'] ?? '', 80);
+    $postcode= apd_tqt_clean_str($in['postcode'] ?? '', 10);
+    $trade   = apd_tqt_clean_str($in['trade'] ?? '', 40);
+    $description = apd_tqt_clean_str($in['description'] ?? '', 500);
+    $job_date  = apd_tqt_clean_str($in['job_date'] ?? '', 10);
+    $start_time= apd_tqt_clean_str($in['start_time'] ?? '09:00:00', 8);
+    $duration  = apd_tqt_clean_num($in['duration_minutes'] ?? 60, 60);
+
+    if (!$job_date) {
+        return apd_tqt_rest_ok(array('error' => 'job_date_required'), 400);
+    }
+
+    // Parse job date
+    $job_date_timestamp = strtotime($job_date . ' ' . $start_time);
+    if (!$job_date_timestamp) {
+        return apd_tqt_rest_ok(array('error' => 'invalid_job_date'), 400);
+    }
+
+    $data = array(
+        'tradie_id'      => (int) $tradie['id'],
+        'name'           => $name,
+        'email'          => $email,
+        'phone'          => $in['phone'] ?? '',
+        'suburb'         => $suburb,
+        'postcode'       => $postcode,
+        'trade'          => $trade,
+        'description'    => $description,
+        'job_date'       => $job_date,
+        'start_time'     => $start_time,
+        'duration_minutes' => $duration,
+        'status'         => 'quoted',
+        'created_at'     => $now,
+    );
+    $db->insert($t['job_bookings'], $data);
+    $id = (int) $db->insert_id;
+    apd_tqt_audit('create_job_booking', 'job_booking', (string) $id);
+
+    // Invalidate monthly count transient
+    // (the count function queries DB fresh each time, so no need to clear)
+
+    return apd_tqt_rest_ok(array(
+        'id' => $id,
+        'status' => 'quoted',
+    ), 201);
 }
 
 if (!function_exists('apd_tqt_rest_stats')) {
